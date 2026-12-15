@@ -32,11 +32,19 @@ def initialize_environment(config_name, env_config, model_root):
     return env
 
 def load_model(env, model_root):
-    """Load the model with the given environment.
-    """
+    """Load the model with the given environment."""
     model_path = f"{model_root}/last_rl_model.zip"
-    model = PPO.load(model_path, env=env, device=torch.device('cuda' if torch.cuda.is_available() else 'cpu'))
-    return model
+    custom_objects = {
+        "learning_rate": 0.0,
+        "lr_schedule": lambda _: 0.0,
+        "clip_range": lambda _: 0.2,
+    }
+    return PPO.load(
+        model_path,
+        env=env,
+        device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
+        custom_objects=custom_objects,
+    )
 
 def test_model(env, model):
     """Test the model and return the total waiting time.
