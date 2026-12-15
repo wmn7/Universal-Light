@@ -1,0 +1,197 @@
+[
+ {
+  "name": "Green just started",
+  "input": {
+   "phase_time": 4,
+   "avg_wait": 5,
+   "green_occupancy": 0.04,
+   "red_occupancy": 0.03,
+   "ns_occupancy": 0.04,
+   "ew_occupancy": 0.03,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  },
+  "winner": "min_green"
+ },
+ {
+  "name": "Ambulance waiting on red",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 5,
+   "green_occupancy": 0.04,
+   "red_occupancy": 0.03,
+   "ns_occupancy": 0.04,
+   "ew_occupancy": 0.03,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": true
+  },
+  "winner": "emergency_switch"
+ },
+ {
+  "name": "Green lanes empty",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 5,
+   "green_occupancy": 0.01,
+   "red_occupancy": 0.09,
+   "ns_occupancy": 0.04,
+   "ew_occupancy": 0.03,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  },
+  "winner": "empty_green"
+ },
+ {
+  "name": "Long waiting time",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 12,
+   "green_occupancy": 0.04,
+   "red_occupancy": 0.03,
+   "ns_occupancy": 0.04,
+   "ew_occupancy": 0.03,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  },
+  "winner": "long_wait"
+ },
+ {
+  "name": "Busy green road",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 5,
+   "green_occupancy": 0.1,
+   "red_occupancy": 0.01,
+   "ns_occupancy": 0.1,
+   "ew_occupancy": 0.01,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  },
+  "winner": "busy_green"
+ },
+ {
+  "name": "Normal traffic",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 5,
+   "green_occupancy": 0.04,
+   "red_occupancy": 0.03,
+   "ns_occupancy": 0.04,
+   "ew_occupancy": 0.03,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  },
+  "winner": "use_agent"
+ },
+ {
+  "name": "Red side busier",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 5,
+   "green_occupancy": 0.05,
+   "red_occupancy": 0.08,
+   "ns_occupancy": 0.05,
+   "ew_occupancy": 0.05,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  },
+  "winner": "red_busier"
+ },
+ {
+  "name": "Ambulance on green, green is long overdue",
+  "winner": "emergency_hold",
+  "input": {
+   "phase_time": 35,
+   "avg_wait": 5,
+   "green_occupancy": 0.04,
+   "red_occupancy": 0.03,
+   "ns_occupancy": 0.04,
+   "ew_occupancy": 0.03,
+   "ns_green": true,
+   "emergency_on_green": true,
+   "emergency_on_red": false
+  }
+ },
+ {
+  "name": "Green has run too long",
+  "winner": "max_green",
+  "input": {
+   "phase_time": 35,
+   "avg_wait": 5,
+   "green_occupancy": 0.04,
+   "red_occupancy": 0.03,
+   "ns_occupancy": 0.04,
+   "ew_occupancy": 0.03,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  }
+ },
+ {
+  "name": "North-south overloaded while it has red",
+  "winner": "ns_overload",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 5,
+   "green_occupancy": 0.06,
+   "red_occupancy": 0.06,
+   "ns_occupancy": 0.1,
+   "ew_occupancy": 0.02,
+   "ns_green": false,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  }
+ },
+ {
+  "name": "East-west overloaded while it has red",
+  "winner": "ew_overload",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 5,
+   "green_occupancy": 0.06,
+   "red_occupancy": 0.06,
+   "ns_occupancy": 0.02,
+   "ew_occupancy": 0.1,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  }
+ },
+ {
+  "name": "Both roads crowded",
+  "winner": "gridlock_risk",
+  "input": {
+   "phase_time": 20,
+   "avg_wait": 5,
+   "green_occupancy": 0.05,
+   "red_occupancy": 0.05,
+   "ns_occupancy": 0.07,
+   "ew_occupancy": 0.07,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  }
+ },
+ {
+  "name": "Very high delay early in the green",
+  "winner": "high_delay",
+  "input": {
+   "phase_time": 7,
+   "avg_wait": 16,
+   "green_occupancy": 0.04,
+   "red_occupancy": 0.03,
+   "ns_occupancy": 0.04,
+   "ew_occupancy": 0.03,
+   "ns_green": true,
+   "emergency_on_green": false,
+   "emergency_on_red": false
+  }
+ }
+]

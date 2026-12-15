@@ -1,0 +1,68 @@
+# UniTSA experiment, written in TSL (Traffic Signal Language)
+
+# ---------- Training road networks ----------
+scenario train_four_3 {
+    intersection J1
+    sumocfg "train_four_3.sumocfg"
+    nets "2phases.net.xml", "4phases.net.xml", "4phases_s.net.xml"
+    routes 0..4
+    start_time 0
+    edges "E0", "-E2", "-E1", "-E3"
+    connection WE-EW: "E0 E1", "-E1 -E0"
+    connection NS-SN: "-E3 E2", "-E2 E3"
+}
+
+scenario train_four_345 extends train_four_3 {
+    sumocfg "train_four_345.sumocfg"
+    nets "4phases.net.xml", "4phases_s.net.xml", "6phases.net.xml"
+}
+
+scenario train_three_3 {
+    intersection J1
+    sumocfg "train_three_3.sumocfg"
+    nets "3phases.net.xml", "3phases_s.net.xml"
+    routes 0..4
+    edges "E0", "-E1", "-E3"
+    connection WE-EW: "E0 E1", "-E1 -E0"
+}
+
+# ---------- Unseen road networks for testing ----------
+scenario test_four_34 extends train_four_3 {
+    sumocfg "test_four_34.sumocfg"
+    nets "4phases.net.xml"
+    edges "E0", "-E1", "-E3"
+}
+
+scenario test_three_34 extends train_three_3 {
+    sumocfg "test_three_34.sumocfg"
+    nets "3phases.net.xml"
+}
+
+dataset train = train_four_3, train_four_345, train_three_3
+dataset test  = test_four_34, test_three_34
+dataset eval  = test_four_34
+
+# ---------- Training runs ----------
+training baseline {
+    use train
+    duration 3600          # simulated seconds per episode
+    workers 12             # parallel SUMO environments
+    timesteps 2000000
+    batch_size 128
+    rollout_steps 500
+    epochs 5
+    learning_rate linear(1e-3)
+    extractor EAttention
+    features 32
+    augment shuffle on
+    augment flow_scale on
+}
+
+training no_augmentation extends baseline {
+    augment shuffle off
+    augment flow_scale off
+}
+
+training scnn_model extends baseline {
+    extractor SCNN
+}

@@ -1,0 +1,57 @@
+# Traffic signal decision rules, written in TSL
+
+# ----- Safety -----
+rule min_green priority 100:
+    when phase_time < 5
+    then keep;
+
+rule emergency_hold priority 95:
+    when emergency_on_green
+    then extend 10, alert "Emergency vehicle on green";
+
+rule emergency_switch priority 94:
+    when emergency_on_red and phase_time >= 5
+    then change, alert "Emergency vehicle waiting on red";
+
+rule max_green priority 90:
+    when phase_time >= 30
+    then change;
+
+# ----- Efficiency and fairness -----
+rule empty_green priority 50:
+    when green_occupancy < 0.05 and red_occupancy > 0.05
+    then change;
+
+rule red_busier priority 45:
+    when red_occupancy > green_occupancy + 0.02 and phase_time >= 10
+    then change;
+
+rule long_wait priority 44:
+    when avg_wait > 10 and phase_time >= 10
+    then change;
+
+rule busy_green priority 40:
+    when green_occupancy > 0.08 and red_occupancy < 0.03
+    then extend 5;
+
+rule ns_overload priority 35:
+    when not ns_green and ns_occupancy - ew_occupancy > 0.05
+    then change;
+
+rule ew_overload priority 35:
+    when ns_green and ew_occupancy - ns_occupancy > 0.05
+    then change;
+
+# ----- Monitoring -----
+rule gridlock_risk priority 20:
+    when ns_occupancy > 0.06 and ew_occupancy > 0.06
+    then defer, alert "Gridlock risk";
+
+rule high_delay priority 20:
+    when avg_wait > 15
+    then defer, alert "Average wait above 15 seconds";
+
+# ----- Default -----
+rule use_agent priority 1:
+    when phase_time >= 5
+    then defer;
