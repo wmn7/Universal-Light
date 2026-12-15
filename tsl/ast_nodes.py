@@ -1,6 +1,8 @@
 """Abstract Syntax Tree, data structures that represent TSL code after it has been parsed"""
 from dataclasses import dataclass, field
 
+MAX_DEPTH = 100
+
 
 @dataclass
 class Statement:
@@ -70,3 +72,16 @@ class Program:
     blocks: list = field(default_factory=list)
     datasets: list = field(default_factory=list)
     rules: list = field(default_factory=list)
+
+
+def ast_depth(node):
+    deepest, stack = 0, [(node, 0)]
+    while stack:
+        current, depth = stack.pop()
+        deepest = max(deepest, depth)
+        if isinstance(current, Binary):
+            stack.append((current.left, depth + 1))
+            stack.append((current.right, depth + 1))
+        elif isinstance(current, Not):
+            stack.append((current.operand, depth + 1))
+    return deepest

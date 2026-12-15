@@ -97,7 +97,10 @@ def _check_training(values, block):
 
 def compile_source(source: str, dataset_root: str = None) -> dict:
     """Returns {'scenarios': {...}, 'datasets': {...}, 'trainings': {...}}"""
-    program = parse(source)
+    try:
+        program = parse(source)
+    except RecursionError:
+        raise TSLError('expression is nested too deeply')
     tables = {'scenario': {}, 'training': {}}
     for block in program.blocks:
         if block.name in tables[block.kind]:

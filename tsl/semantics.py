@@ -1,5 +1,5 @@
 """what each expression means, and which ones make no sense."""
-from .ast_nodes import Binary, Metric, Not, Number
+from .ast_nodes import MAX_DEPTH, Binary, Metric, Not, Number, ast_depth
 from .errors import TSLError
 
 # Every value a rule may read, with its type.
@@ -45,6 +45,8 @@ def check_rules(rules):
         if rule.name in seen:
             raise TSLError(f'rule {rule.name!r} is defined twice', rule.line)
         seen.add(rule.name)
+        if ast_depth(rule.condition) > MAX_DEPTH:
+            raise TSLError(f'rule {rule.name!r}: the condition is nested more than {MAX_DEPTH} levels deep', rule.line)
         if type_of(rule.condition) != 'boolean':
             raise TSLError(f'rule {rule.name!r}: the condition must be true or false', rule.line)
         decisions = [a for a in rule.actions if a.name != 'alert']

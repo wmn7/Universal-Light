@@ -1,6 +1,6 @@
 """recursive-descent parser. Tokens -> AST. Checks syntax only."""
-from .ast_nodes import (Action, Binary, Block, Dataset, Metric, Not, Number,
-                        Program, Rule, Statement)
+from .ast_nodes import (MAX_DEPTH, Action, Binary, Block, Dataset, Metric,
+                        Not, Number, Program, Rule, Statement)
 from .errors import TSLError
 from .lexer import tokenize
 
@@ -9,8 +9,13 @@ class Parser:
     def __init__(self, source: str):
         self.tokens = tokenize(source)
         self.pos = 0
+        self.nesting = 0
 
     # ---- helpers ----
+    def enter(self, line):
+        self.nesting += 1
+        if self.nesting > MAX_DEPTH:
+            raise TSLError(f'expression is nested more than {MAX_DEPTH} levels deep', line)
     @property
     def current(self):
         return self.tokens[self.pos]
@@ -121,7 +126,10 @@ class Parser:
         if operators is None:
             line = self.current.line
             if self.accept('not'):
-                return Not(self.expression(level), line)
+                self.enter(line)
+                node = Not(self.expression(level), line)
+                self.nesting -= 1
+                return node
             return self.expression(level + 1)
         node = self.expression(level + 1)
         while self.current.text in operators:
@@ -132,9 +140,12 @@ class Parser:
     def primary(self):
         if self.current.kind == 'NUMBER':
             return Number(self.number())
+        line = self.current.line
         if self.accept('('):
+            self.enter(line)
             node = self.expression()
             self.take(text=')')
+            self.nesting -= 1
             return node
         token = self.take('NAME')
         return Metric(token.text, token.line)
@@ -157,6 +168,8 @@ class Parser:
 
     def connection(self):
         label = self.name()
+        while self.accept('-'):
+            label += '-' + self.name()
         self.take(text=':')
         return label, self.comma_list(self.string)
 
