@@ -1,6 +1,7 @@
 """what each expression means, and which ones make no sense."""
-from .ast_nodes import MAX_DEPTH, Binary, Metric, Not, Number, ast_depth
-from .errors import TSLError
+from .ast_nodes import MAX_DEPTH, ast_depth
+from .errors import TSLError, TSLErrors
+from .node_visitor import NodeVisitor
 
 # Every value a rule may read, with its type.
 METRICS = {
@@ -16,41 +17,59 @@ METRICS = {
 }
 
 
-def type_of(node):
-    if isinstance(node, Number):
+class TypeChecker(NodeVisitor):
+    """Returns 'number' or 'boolean' for an expression, or raises TSLError."""
+
+    def visit_Number(self, node):
         return 'number'
-    if isinstance(node, Metric):
+
+    def visit_Metric(self, node):
         if node.name not in METRICS:
             raise TSLError(f'unknown metric {node.name!r}. Allowed: {", ".join(METRICS)}', node.line)
         return METRICS[node.name]
-    if isinstance(node, Not):
-        _expect(node.operand, 'boolean', 'not', node.line)
+
+    def visit_Not(self, node):
+        self._expect(node.operand, 'boolean', 'not', node.line)
         return 'boolean'
-    assert isinstance(node, Binary)
-    operand = 'boolean' if node.op in ('and', 'or') else 'number'
-    _expect(node.left, operand, node.op, node.line)
-    _expect(node.right, operand, node.op, node.line)
-    return 'number' if node.op in ('+', '-', '*', '/') else 'boolean'
+
+    def visit_Binary(self, node):
+        operand = 'boolean' if node.op in ('and', 'or') else 'number'
+        self._expect(node.left, operand, node.op, node.line)
+        self._expect(node.right, operand, node.op, node.line)
+        return 'number' if node.op in ('+', '-', '*', '/') else 'boolean'
+
+    def _expect(self, node, wanted, op, line):
+        found = self.visit(node)
+        if found != wanted:
+            raise TSLError(f'{op!r} needs a {wanted} but got a {found}', line)
 
 
-def _expect(node, wanted, op, line):
-    found = type_of(node)
-    if found != wanted:
-        raise TSLError(f'{op!r} needs a {wanted} but got a {found}', line)
+def type_of(node):
+    return TypeChecker().visit(node)
+
+
+def _check_rule(rule, seen):
+    if rule.name in seen:
+        raise TSLError(f'rule {rule.name!r} is defined twice', rule.line)
+    seen.add(rule.name)
+    if ast_depth(rule.condition) > MAX_DEPTH:
+        raise TSLError(f'rule {rule.name!r}: the condition is nested more than {MAX_DEPTH} levels deep', rule.line)
+    if type_of(rule.condition) != 'boolean':
+        raise TSLError(f'rule {rule.name!r}: the condition must be true or false', rule.line)
+    decisions = [a for a in rule.actions if a.name != 'alert']
+    if len(decisions) != 1:
+        raise TSLError(f'rule {rule.name!r} needs exactly one of keep, change, defer, extend', rule.line)
+    if any(a.name == 'extend' and a.argument <= 0 for a in rule.actions):
+        raise TSLError(f'rule {rule.name!r}: extend needs more than 0 seconds', rule.line)
 
 
 def check_rules(rules):
-    seen = set()
+    """Checks every rule and reports all the problems at once (TSLErrors), not only the first."""
+    seen, errors = set(), []
     for rule in rules:
-        if rule.name in seen:
-            raise TSLError(f'rule {rule.name!r} is defined twice', rule.line)
-        seen.add(rule.name)
-        if ast_depth(rule.condition) > MAX_DEPTH:
-            raise TSLError(f'rule {rule.name!r}: the condition is nested more than {MAX_DEPTH} levels deep', rule.line)
-        if type_of(rule.condition) != 'boolean':
-            raise TSLError(f'rule {rule.name!r}: the condition must be true or false', rule.line)
-        decisions = [a for a in rule.actions if a.name != 'alert']
-        if len(decisions) != 1:
-            raise TSLError(f'rule {rule.name!r} needs exactly one of keep, change, defer, extend', rule.line)
-        if any(a.name == 'extend' and a.argument <= 0 for a in rule.actions):
-            raise TSLError(f'rule {rule.name!r}: extend needs more than 0 seconds', rule.line)
+        try:
+            _check_rule(rule, seen)
+        except TSLError as error:
+            errors.append(error)
+    if errors:
+        raise TSLErrors(errors)

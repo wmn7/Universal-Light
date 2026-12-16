@@ -1,8 +1,8 @@
 """execute the rules on one snapshot of traffic."""
 import operator
 
-from .ast_nodes import Metric, Not, Number
 from .errors import TSLError
+from .node_visitor import NodeVisitor
 from .semantics import METRICS
 
 OPERATORS = {
@@ -12,22 +12,39 @@ OPERATORS = {
 }
 
 
+class Evaluator(NodeVisitor):
+    """Computes the value of an expression tree for one snapshot of the nine metrics.
+
+    Termination: every recursive call receives a strict child of the node being visited, so
+        the number of nodes in the argument drops by at least one per call. Number and Metric
+        are the base cases. A finite tree therefore ends the recursion."""
+
+    def __init__(self, values):
+        self.values = values
+
+    def visit_Number(self, node):
+        return node.value
+
+    def visit_Metric(self, node):
+        return self.values[node.name]
+
+    def visit_Not(self, node):
+        return not self.visit(node.operand)
+
+    def visit_Binary(self, node):
+        if node.op == 'and':
+            return self.visit(node.left) and self.visit(node.right)
+        if node.op == 'or':
+            return self.visit(node.left) or self.visit(node.right)
+        left, right = self.visit(node.left), self.visit(node.right)
+        if node.op == '/' and right == 0:
+            raise TSLError('division by zero', node.line)
+        return OPERATORS[node.op](left, right)
+
+
 def evaluate(node, values):
     """Walk the AST and compute its value."""
-    if isinstance(node, Number):
-        return node.value
-    if isinstance(node, Metric):
-        return values[node.name]
-    if isinstance(node, Not):
-        return not evaluate(node.operand, values)
-    if node.op == 'and':
-        return evaluate(node.left, values) and evaluate(node.right, values)
-    if node.op == 'or':
-        return evaluate(node.left, values) or evaluate(node.right, values)
-    left, right = evaluate(node.left, values), evaluate(node.right, values)
-    if node.op == '/' and right == 0:
-        raise TSLError('division by zero', node.line)
-    return OPERATORS[node.op](left, right)
+    return Evaluator(values).visit(node)
 
 
 def check_input(values):
