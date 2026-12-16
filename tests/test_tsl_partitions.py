@@ -55,3 +55,15 @@ def test_depth_at_limit_is_accepted(name, build, at_limit, over):
 def test_depth_over_limit_is_a_tsl_error_not_a_crash(name, build, at_limit, over, huge):
     with pytest.raises(TSLError, match='nested'):
         compile_source(_rule(build(5000 if huge else over)))
+
+
+def test_compile_source_returns_rules_as_tuple():
+    rules = compile_source('rule a: when ns_green then keep;')['rules']
+    assert isinstance(rules, tuple)
+
+
+def test_rule_cannot_be_changed_after_compile():
+    rule = compile_source('rule a: when ns_green then keep;')['rules'][0]
+    with pytest.raises(Exception):
+        rule.priority = 9
+    assert isinstance(rule.actions, tuple)
