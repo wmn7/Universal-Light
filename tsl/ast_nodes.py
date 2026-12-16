@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 
 MAX_DEPTH = 100
+ACTION_NAMES = ('keep', 'change', 'defer', 'extend', 'alert')
 
 
 @dataclass
@@ -13,65 +14,130 @@ class Statement:
 
 @dataclass
 class Block:
-    kind: str               # 'scenario' or 'training'
+    kind: str
     name: str
-    parent: str = None      # set by 'extends'
+    parent: str = None
     statements: list = field(default_factory=list)
     line: int = 0
 
 
 @dataclass
 class Dataset:
-    name: str               # train / test / eval
+    name: str
     scenarios: list
     line: int
 
 
-@dataclass
+@dataclass(frozen=True)
 class Number:
     value: float
 
 
-@dataclass
+@dataclass(frozen=True)
 class Metric:
     name: str
     line: int
 
 
-@dataclass
+@dataclass(frozen=True)
 class Binary:
-    op: str                 # + - * /  > < >= <= == !=  and or
+    op: str
     left: object
     right: object
     line: int
 
 
-@dataclass
+@dataclass(frozen=True)
 class Not:
     operand: object
     line: int
 
 
-@dataclass
+EXPRESSIONS = (Number, Metric, Binary, Not)
+
+
+@dataclass(frozen=True)
 class Action:
-    name: str               # keep / change / defer / extend / alert
+    name: str
     argument: object = None
 
+    def __post_init__(self):
+        assert self._check_rep()
 
-@dataclass
+    def _check_rep(self):
+        assert self.name in ACTION_NAMES, f'unknown action {self.name!r}'
+        if self.name == 'extend':
+            assert isinstance(self.argument, int) and not isinstance(self.argument, bool)
+        elif self.name == 'alert':
+            assert isinstance(self.argument, str)
+        else:
+            assert self.argument is None
+        return True
+
+
+@dataclass(frozen=True)
 class Rule:
+    """One decision rule.
+
+    AF(name, priority, condition, actions) = "if condition is true, this rule may fire;
+        among the true rules the highest priority wins; firing means doing every action".
+    RI: name is a non-empty str; priority is an int; condition is an expression node;
+        actions is a non-empty tuple of Action; line is an int >= 0.
+    Rep exposure: every field is immutable (frozen dataclass, tuple, frozen nodes).
+    """
     name: str
     priority: int
     condition: object
-    actions: list
+    actions: tuple
     line: int
+
+    def __post_init__(self):
+        object.__setattr__(self, 'actions', tuple(self.actions))
+        assert self._check_rep()
+
+    def _check_rep(self):
+        assert isinstance(self.name, str) and self.name, 'RI1: name'
+        assert isinstance(self.priority, int) and not isinstance(self.priority, bool), 'RI2: priority'
+        assert isinstance(self.condition, EXPRESSIONS), 'RI3: condition'
+        assert self.actions and all(isinstance(a, Action) for a in self.actions), 'RI4: actions'
+        assert isinstance(self.line, int) and self.line >= 0, 'RI5: line'
+        return True
 
 
 @dataclass
 class Program:
+    """A parsed TSL source.
+
+    AF(blocks, datasets, rules) = the scenario/training blocks, dataset declarations and
+        decision rules of one source text, each in source order.
+    RI: blocks, datasets and rules are all lists (a builder, being filled by a parser) or
+        all tuples (frozen); they hold only Block, Dataset and Rule objects.
+        A frozen Program also has: unique rule names, exactly one non-alert action per rule,
+        and every extend argument greater than 0.
+    """
     blocks: list = field(default_factory=list)
     datasets: list = field(default_factory=list)
     rules: list = field(default_factory=list)
+
+    def _check_rep(self):
+        containers = (self.blocks, self.datasets, self.rules)
+        assert all(isinstance(c, list) for c in containers) or all(isinstance(c, tuple) for c in containers), 'RI1'
+        assert all(isinstance(b, Block) for b in self.blocks), 'RI2: blocks'
+        assert all(isinstance(d, Dataset) for d in self.datasets), 'RI2: datasets'
+        assert all(isinstance(r, Rule) for r in self.rules), 'RI2: rules'
+        if isinstance(self.rules, tuple):
+            assert len({r.name for r in self.rules}) == len(self.rules), 'RI3: duplicate rule name'
+            for rule in self.rules:
+                decisions = [a for a in rule.actions if a.name != 'alert']
+                assert len(decisions) == 1, f'RI4: rule {rule.name!r} needs one decision action'
+                assert all(a.argument > 0 for a in rule.actions if a.name == 'extend'), 'RI5: extend'
+        return True
+
+    def freeze(self):
+        assert self._check_rep()
+        frozen = Program(tuple(self.blocks), tuple(self.datasets), tuple(self.rules))
+        assert frozen._check_rep()
+        return frozen
 
 
 def ast_depth(node):
