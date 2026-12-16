@@ -138,8 +138,9 @@ def compile_source(source: str, dataset_root: str = None) -> dict:
         trainings[name] = v
 
     check_rules(program.rules)
+    frozen = program.freeze()
     return dict(scenarios=scenarios, datasets=datasets, trainings=trainings,
-                rules=program.rules)
+                rules=frozen.rules)
 
 
 def compile_file(path: str, dataset_root: str = None) -> dict:
