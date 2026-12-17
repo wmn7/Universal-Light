@@ -95,10 +95,23 @@ def _check_training(values, block):
             raise TSLError(f'unknown augmentation {flag!r}. Allowed: {", ".join(AUGMENTATIONS)}', block.line)
 
 
-def compile_source(source: str, dataset_root: str = None) -> dict:
+def _parse(source, parser):
+    if parser == 'hand':
+        return parse(source)
+    if parser == 'antlr':
+        try:
+            from .ast_builder import build_ast
+        except ImportError as error:
+            raise ImportError("the ANTLR parser needs the runtime: pip install antlr4-python3-runtime==4.13.2 "
+                              "(or call compile_source(..., parser='hand'))") from error
+        return build_ast(source)
+    raise ValueError(f"parser must be 'antlr' or 'hand', not {parser!r}")
+
+
+def compile_source(source: str, dataset_root: str = None, parser: str = 'antlr') -> dict:
     """Returns {'scenarios': {...}, 'datasets': {...}, 'trainings': {...}}"""
     try:
-        program = parse(source)
+        program = _parse(source, parser)
     except RecursionError:
         raise TSLError('expression is nested too deeply')
     tables = {'scenario': {}, 'training': {}}
@@ -143,6 +156,6 @@ def compile_source(source: str, dataset_root: str = None) -> dict:
                 rules=frozen.rules)
 
 
-def compile_file(path: str, dataset_root: str = None) -> dict:
+def compile_file(path: str, dataset_root: str = None, parser: str = 'antlr') -> dict:
     with open(path, encoding='utf-8') as handle:
-        return compile_source(handle.read(), dataset_root)
+        return compile_source(handle.read(), dataset_root, parser)
