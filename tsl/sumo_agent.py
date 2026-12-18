@@ -12,7 +12,7 @@ from collections import Counter
 
 import numpy as np
 
-from . import compile_file
+from . import TSLError, compile_file
 from .evaluator import decide
 from .sumo_test import snapshot
 
@@ -27,15 +27,29 @@ YELLOW = 3
 
 
 def choose(mode, rules, values, ask_model):
-    """Return (action, who decided). mode: 'ai', 'rules' or 'both'."""
+    """Return (action, who decided). mode: 'ai', 'rules', 'both' or 'fixed'."""
     if mode == 'ai':
         return ask_model(), 'model'
+    if mode == 'fixed':
+        return CHANGE, 'fixed'      # same as eval_baseline.py: change at every decision
     decision = decide(rules, values)['actions']
     if 'change' in decision:
         return CHANGE, 'rules'
     if 'defer' in decision and mode == 'both':
         return ask_model(), 'model'
     return KEEP, 'rules'          # keep, extend, or defer without a model
+
+
+def plain_metrics(values):
+    return {name: value.item() if isinstance(value, np.generic) else value
+            for name, value in values.items()}
+
+
+def to_event(step, junction_id, outcome, action, source):
+    from runtime.event_log import Event
+    if source == 'rules':
+        return Event(step, junction_id, outcome['winner'], outcome['actions'], 'rules')
+    return Event(step, junction_id, None, ['change' if action == CHANGE else 'keep'], source)
 
 
 def run(mode, name, scenario, net, route, rules, model):
@@ -62,7 +76,7 @@ def run(mode, name, scenario, net, route, rules, model):
                 return int(model.predict(frames, deterministic=True)[0])
 
             values = None
-            if mode != 'ai':
+            if mode in ('rules', 'both'):
                 state = sumo.trafficlight.getRedYellowGreenState(tls)
                 values = snapshot(sumo, lanes, state, phase_time)
                 winner = decide(rules, values)['winner']
@@ -81,24 +95,26 @@ def run(mode, name, scenario, net, route, rules, model):
 
 def format_report(rows, fired, all_rules):
     """Build the readable report text. rows: list of dicts, fired: {mode: Counter}."""
-    out = ['TSL RESULTS: AI vs rules vs AI + rules', '=' * 40,
+    out = ['TSL RESULTS: fixed time vs AI vs rules vs AI + rules', '=' * 40,
            'Number = average waiting time in seconds per vehicle. LOWER IS BETTER.',
+           '  Fixed time = the light changes at every decision (the eval_baseline.py baseline)',
            '  AI only    = the saved UniTSA model decides every time',
            '  Rules only = the TSL rules decide; a "defer" has no AI to ask, so the light is held',
            '  AI + rules = the rules decide first; on "defer" the AI decides',
            '  AI share   = % of decisions the AI made in the AI + rules run', '',
            'PER ROUTE', '-' * 9,
-           f"{'Network':<10}{'Route':>6}{'AI only':>10}{'Rules only':>12}{'AI + rules':>12}{'AI share':>10}{'Best':>14}"]
+           f"{'Network':<10}{'Route':>6}{'Fixed':>10}{'AI only':>10}{'Rules only':>12}{'AI + rules':>12}{'AI share':>10}{'Best':>14}"]
     for r in rows:
-        best = min(('AI only', r['ai']), ('Rules only', r['rules']), ('AI + rules', r['both']), key=lambda t: t[1])[0]
-        out.append(f"{r['network']:<10}{r['route']:>6}{r['ai']:>10.2f}{r['rules']:>12.2f}"
+        best = min(('Fixed', r['fixed']), ('AI only', r['ai']), ('Rules only', r['rules']),
+                   ('AI + rules', r['both']), key=lambda t: t[1])[0]
+        out.append(f"{r['network']:<10}{r['route']:>6}{r['fixed']:>10.2f}{r['ai']:>10.2f}{r['rules']:>12.2f}"
                    f"{r['both']:>12.2f}{r['share']:>9.0%}{best:>15}")
     out += ['', 'AVERAGE PER NETWORK', '-' * 19,
-            f"{'Network':<10}{'Routes':>6}{'AI only':>10}{'Rules only':>12}{'AI + rules':>12}{'AI share':>10}"]
+            f"{'Network':<10}{'Routes':>6}{'Fixed':>10}{'AI only':>10}{'Rules only':>12}{'AI + rules':>12}{'AI share':>10}"]
     for network in dict.fromkeys(r['network'] for r in rows):
         group = [r for r in rows if r['network'] == network]
         mean = lambda key: sum(r[key] for r in group) / len(group)
-        out.append(f"{network:<10}{len(group):>6}{mean('ai'):>10.2f}{mean('rules'):>12.2f}"
+        out.append(f"{network:<10}{len(group):>6}{mean('fixed'):>10.2f}{mean('ai'):>10.2f}{mean('rules'):>12.2f}"
                    f"{mean('both'):>12.2f}{mean('share'):>9.0%}")
     lower = sum(r['both'] < r['ai'] for r in rows)
     same = sum(r['both'] == r['ai'] for r in rows)
@@ -120,8 +136,11 @@ def main(argv):
     from stable_baselines3 import PPO
     logger.remove()      # tshub logs every simulated second; eval_model.py silences it the same way
 
-    rules = compile_file(os.path.join(HERE, 'examples', 'rules.tsl'))['rules']
-    config = compile_file(os.path.join(HERE, 'examples', 'unitsa.tsl'), DATA)
+    try:
+        rules = compile_file(os.path.join(HERE, 'examples', 'rules.tsl'))['rules']
+        config = compile_file(os.path.join(HERE, 'examples', 'unitsa.tsl'), DATA)
+    except TSLError as error:
+        sys.exit(f'TSL error:\n{error}')
     # The saved file contains training-only functions pickled on another computer,
     # which can crash Python when loaded. Replace them: predicting never uses them.
     model = PPO.load(MODEL, device='cpu', custom_objects=dict(
@@ -132,13 +151,13 @@ def main(argv):
         for net in scenario['nets']:
             for route in routes:
                 results = {mode: run(mode, name, scenario, net, route, rules, model)
-                           for mode in ('ai', 'rules', 'both')}
+                           for mode in ('fixed', 'ai', 'rules', 'both')}
                 for mode in fired:
                     fired[mode].update(results[mode][2])
                 who = results['both'][1]
                 rows.append(dict(network=name.replace('test_', '').replace('_34', ''),
                                  route=route.split('.')[0],
-                                 ai=results['ai'][0], rules=results['rules'][0],
+                                 fixed=results['fixed'][0], ai=results['ai'][0], rules=results['rules'][0],
                                  both=results['both'][0], share=who['model'] / sum(who.values())))
                 print(f"  done {name}/{net} route {route}", file=sys.stderr, flush=True)
     report = format_report(rows, fired, [rule.name for rule in rules])
