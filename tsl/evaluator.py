@@ -1,6 +1,7 @@
 """execute the rules on one snapshot of traffic."""
 import operator
 
+from .ast_nodes import MAX_DEPTH, ast_depth
 from .errors import TSLError
 from .node_visitor import NodeVisitor
 from .semantics import METRICS
@@ -15,9 +16,11 @@ OPERATORS = {
 class Evaluator(NodeVisitor):
     """Computes the value of an expression tree for one snapshot of the nine metrics.
 
-    Termination: every recursive call receives a strict child of the node being visited, so
-        the number of nodes in the argument drops by at least one per call. Number and Metric
-        are the base cases. A finite tree therefore ends the recursion."""
+    Base case: Number and Metric (visit_Number, visit_Metric) return without recursing.
+    Variant: the number of nodes in the tree being visited.
+    Termination: every recursive call receives a strict child of the node being visited, so the variant
+        drops by at least one per call and cannot go below 1. A finite tree therefore ends the recursion.
+    Stack: evaluate() refuses a tree deeper than MAX_DEPTH, so the recursion also stays inside Python's limit."""
 
     def __init__(self, values):
         self.values = values
@@ -43,11 +46,22 @@ class Evaluator(NodeVisitor):
 
 
 def evaluate(node, values):
-    """Walk the AST and compute its value."""
+    """Requires: node is an expression node (Number, Metric, Binary, Not); values holds the nine metrics
+        with the right types (decide() checks that, this function does not).
+    Effects: none.
+    Returns: the value of the expression: a float or a bool.
+    Raises: TSLError if the tree is deeper than MAX_DEPTH, on division by zero, or on a node with no visit method."""
+    if ast_depth(node) > MAX_DEPTH:
+        raise TSLError(f'expression is nested more than {MAX_DEPTH} levels deep')
     return Evaluator(values).visit(node)
 
 
 def check_input(values):
+    """Requires: values is a mapping.
+    Effects: none.
+    Returns: None.
+    Raises: TSLError if one of the nine metrics is missing, has the wrong type (a plain int or float for a
+        number, a bool for a boolean; numpy scalars are rejected), or if there is an unknown name."""
     for name, kind in METRICS.items():
         if name not in values:
             raise TSLError(f'input is missing {name!r}')
@@ -59,8 +73,12 @@ def check_input(values):
 
 
 def decide(rules, values):
-    """Highest priority true rule wins; on a tie, the one written first.
-    If no rule is true, the decision is left to the RL agent (defer)."""
+    """Requires: rules is a sequence of checked Rule objects (from compile_source); values passes check_input.
+    Effects: none; neither rules nor values is changed.
+    Returns: {'matched': names of every true rule in source order, 'winner': the name of the highest
+        priority true rule (the earlier one on a tie) or None, 'actions': that rule's actions written
+        as 'keep', 'extend 10', 'alert "text"'}. With no true rule: no match, no winner, actions == ['defer'].
+    Raises: TSLError from check_input, or from evaluate (division by zero, tree too deep)."""
     check_input(values)
     matched = [r for r in rules if evaluate(r.condition, values)]
     if not matched:

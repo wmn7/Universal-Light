@@ -133,10 +133,21 @@ class Program:
                 assert all(a.argument > 0 for a in rule.actions if a.name == 'extend'), 'RI5: extend'
         return True
 
+    def __setattr__(self, name, value):
+        if self.__dict__.get('_frozen'):
+            raise AttributeError('a frozen Program cannot be changed')
+        object.__setattr__(self, name, value)
+
     def freeze(self):
+        """Requires: check_rules(self.rules) has passed.
+        Effects: none; self stays a builder and can still be changed.
+        Returns: a new Program whose three collections are tuples and whose attributes cannot be reassigned.
+            Block and Dataset objects are shared with self (known limit: they never leave compile_source).
+        Raises: AssertionError if the representation invariant of self or of the result is broken."""
         assert self._check_rep()
         frozen = Program(tuple(self.blocks), tuple(self.datasets), tuple(self.rules))
         assert frozen._check_rep()
+        object.__setattr__(frozen, '_frozen', True)
         return frozen
 
 

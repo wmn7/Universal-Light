@@ -45,6 +45,12 @@ class TypeChecker(NodeVisitor):
 
 
 def type_of(node):
+    """Requires: node is an expression node.
+    Effects: none.
+    Returns: 'number' or 'boolean'.
+    Raises: TSLError for an unknown metric, an operand of the wrong type, or a tree deeper than MAX_DEPTH."""
+    if ast_depth(node) > MAX_DEPTH:
+        raise TSLError(f'expression is nested more than {MAX_DEPTH} levels deep')
     return TypeChecker().visit(node)
 
 
@@ -64,7 +70,11 @@ def _check_rule(rule, seen):
 
 
 def check_rules(rules):
-    """Checks every rule and reports all the problems at once (TSLErrors), not only the first."""
+    """Requires: rules is a sequence of Rule objects.
+    Effects: none.
+    Returns: None when every rule is valid (unique name, boolean condition within MAX_DEPTH,
+        exactly one decision action, extend greater than 0).
+    Raises: TSLErrors holding every problem found, sorted by line, not only the first."""
     seen, errors = set(), []
     for rule in rules:
         try:
