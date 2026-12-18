@@ -62,18 +62,23 @@ def test_plain_metrics_does_not_change_its_input():
 def test_every_mode_and_decision_gives_a_valid_event(mode, decision):
     rules = compile_source(f'rule a: when ns_green then {decision};')['rules']
     values = dict(VALUES, ns_green=True)
-    outcome = decide(rules, values)
+    outcome = decide(rules, values) if mode in ('rules', 'both') else None
     action, source = choose(mode, rules, values if mode in ('rules', 'both') else None, lambda: KEEP)
     event = to_event(1, 'J1', outcome, action, source)
     assert event.source == source and source in event_log.SOURCES
 
 
-def test_event_records_the_action_actually_taken_when_the_model_decides():
+def test_event_records_the_action_the_model_took_and_the_rule_that_deferred():
     rules = compile_source('rule a: when ns_green then defer;')['rules']
     outcome = decide(rules, dict(VALUES, ns_green=True))
     action, source = choose('both', rules, dict(VALUES, ns_green=True), lambda: CHANGE)
     event = to_event(1, 'J1', outcome, action, source)
-    assert (event.source, event.winner, event.actions) == ('model', None, ('change',))
+    assert (event.source, event.winner, event.actions) == ('model', 'a', ('change',))
+
+
+def test_event_for_the_ai_only_mode_has_no_winner():
+    event = to_event(1, 'J1', None, KEEP, 'model')
+    assert (event.source, event.winner, event.actions) == ('model', None, ('keep',))
 
 
 def test_event_for_the_fixed_baseline_is_a_change_with_no_winner():
@@ -86,7 +91,7 @@ def test_store_counts_every_mode_by_source():
     rules = compile_source('rule a: when ns_green then defer;')['rules']
     values = dict(VALUES, ns_green=True)
     for step, mode in enumerate(('rules', 'both', 'fixed', 'ai')):
-        outcome = decide(rules, values)
+        outcome = decide(rules, values) if mode in ('rules', 'both') else None
         action, source = choose(mode, rules, values if mode in ('rules', 'both') else None, lambda: KEEP)
         store.record_telemetry()
         store.record_decision(to_event(step, 'J1', outcome, action, source))
@@ -94,3 +99,18 @@ def test_store_counts_every_mode_by_source():
     assert counters['records'] == counters['decisions'] == 4
     assert (counters['by_rules'], counters['by_model'], counters['by_fixed']) == (1, 2, 1)
     assert counters['defer'] == 1 and counters['change'] == 1 and counters['keep'] == 2
+
+
+@pytest.mark.parametrize('actions', ['defer', 'defer, alert "x"', 'alert "x", defer', 'keep', 'change', 'extend 5'])
+def test_a_worker_and_choose_agree_on_who_decides(actions):
+    workers = pytest.importorskip('runtime.workers')
+    rules = compile_source(f'rule a: when ns_green then {actions};')['rules']
+    _, expected_source = choose('both', rules, dict(VALUES, ns_green=True), lambda: KEEP)
+    store = metrics_store.MetricsStore()
+    worker = workers.IntersectionWorker(
+        'J1', iter([telemetry.TelemetryRecord(0, 'J1', dict(VALUES, ns_green=True))]),
+        rules, store, fallback=lambda record: 'keep')
+    worker.start()
+    worker.join(10)
+    assert worker.error is None
+    assert store.snapshot().events[0].source == expected_source

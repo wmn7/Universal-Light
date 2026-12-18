@@ -145,6 +145,11 @@ def test_frozen_program_rejects_extend_of_zero():
         Program(rules=[make_rule(actions=(Action('extend', 0),))]).freeze()
 
 
+def test_compile_source_hands_out_the_frozen_rules():
+    rules = compile_source('rule a: when ns_green then keep;')['rules']
+    assert isinstance(rules, tuple) and isinstance(rules[0].actions, tuple)
+
+
 @pytest.mark.parametrize('node, depth', [
     (Number(1.0), 0),
     (COND, 0),

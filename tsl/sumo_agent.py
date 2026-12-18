@@ -49,7 +49,8 @@ def to_event(step, junction_id, outcome, action, source):
     from runtime.event_log import Event
     if source == 'rules':
         return Event(step, junction_id, outcome['winner'], outcome['actions'], 'rules')
-    return Event(step, junction_id, None, ['change' if action == CHANGE else 'keep'], source)
+    winner = outcome['winner'] if source == 'model' and outcome is not None else None
+    return Event(step, junction_id, winner, ['change' if action == CHANGE else 'keep'], source)
 
 
 def run(mode, name, scenario, net, route, rules, model):
