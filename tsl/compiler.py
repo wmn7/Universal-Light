@@ -109,7 +109,12 @@ def _parse(source, parser):
 
 
 def compile_source(source: str, dataset_root: str = None, parser: str = 'antlr') -> dict:
-    """Returns {'scenarios': {...}, 'datasets': {...}, 'trainings': {...}}"""
+    """Requires: source is a str; parser is 'antlr' or 'hand'; dataset_root is None or an existing folder.
+    Effects: reads files only when dataset_root is given (it checks that the listed files exist).
+    Returns: a dict with 'scenarios', 'datasets', 'trainings' and 'rules'. 'rules' is a tuple of
+        frozen Rule objects, checked by check_rules(); the other three are fresh dicts.
+    Raises: TSLError for one problem, TSLErrors for several; ValueError if parser is not one of the two names;
+        ImportError if parser='antlr' and the ANTLR runtime is not installed."""
     try:
         program = _parse(source, parser)
     except RecursionError:
@@ -157,5 +162,9 @@ def compile_source(source: str, dataset_root: str = None, parser: str = 'antlr')
 
 
 def compile_file(path: str, dataset_root: str = None, parser: str = 'antlr') -> dict:
+    """Requires: path names a readable UTF-8 text file; the other arguments are as in compile_source.
+    Effects: reads the file (and the dataset files when dataset_root is given).
+    Returns: what compile_source returns for the file's text.
+    Raises: OSError if the file cannot be read; otherwise what compile_source raises."""
     with open(path, encoding='utf-8') as handle:
         return compile_source(handle.read(), dataset_root, parser)

@@ -24,6 +24,11 @@ NS_EDGES = ('-E2', '-E3')
 
 
 def load_sumo():
+    """Requires: SUMO_HOME points to a SUMO installation with tools/ or traci/sumolib are on sys.path.
+    Effects: appends $SUMO_HOME/tools to sys.path when SUMO_HOME is set.
+    Returns: (traci_module, checkBinary_callable).
+    Raises: SystemExit if traci or sumolib cannot be imported.
+    """
     home = os.environ.get('SUMO_HOME')
     if home:
         sys.path.append(os.path.join(home, 'tools'))
@@ -36,17 +41,34 @@ def load_sumo():
 
 
 def green_phases(states):
-    """Phases that give green to someone and contain no yellow."""
+    """Phases that give green to someone and contain no yellow.
+
+    Requires: states is a sequence of SUMO signal-state strings.
+    Effects: none.
+    Returns: deduplicated list of signal-state strings containing 'g'/'G' and no 'y'/'Y' in first-seen order.
+    Raises: nothing.
+    """
     greens = [s for s in states if 'y' not in s.lower() and 'g' in s.lower()]
     return list(dict.fromkeys(greens))
 
 
 def yellow_between(old, new):
+    """Requires: old and new are equal-length SUMO signal-state strings.
+    Effects: none.
+    Returns: transition state string with 'y' wherever a green signal ('G'/'g') stops being green.
+    Raises: nothing.
+    """
     return ''.join('y' if a in 'Gg' and b not in 'Gg' else a for a, b in zip(old, new))
 
 
 def snapshot(traci, lanes, state, phase_time):
-    """Read SUMO and build the values the rules use."""
+    """Read SUMO and build the values the rules use.
+
+    Requires: traci is an active TraCI connection; lanes aligns with state; phase_time is a non-negative number.
+    Effects: reads lane and vehicle metrics from TraCI without stepping or mutating simulation state.
+    Returns: dict mapping the nine TSL metric names to plain Python floats/ints and booleans.
+    Raises: Exception if TraCI queries fail.
+    """
     green = {lane for lane, s in zip(lanes, state) if lane and s == 'G'}
     every = set(filter(None, lanes))
 
@@ -73,7 +95,15 @@ def snapshot(traci, lanes, state, phase_time):
 
 
 def simulate(traci, binary, net, route, tls, rules=None):
-    """rules=None runs the fixed-time baseline."""
+    """rules=None runs the fixed-time baseline.
+
+    Requires: traci is SUMO's TraCI module; binary is a sumo/sumo-gui executable path;
+              net and route are valid XML paths; tls is a traffic light ID with >= 2 green phases;
+              rules is None or a sequence of checked Rule objects.
+    Effects: starts, steps for SECONDS (3600s), and closes a SUMO simulation.
+    Returns: {'wait': mean_halting_vehicles_per_departed, 'arrived': total_arrived_vehicles}.
+    Raises: ValueError if fewer than 2 green phases exist; TSLError if rule evaluation fails.
+    """
     traci.start([binary, '-n', net, '-r', route, '--no-step-log', 'true',
                  '--no-warnings', 'true', '--seed', '42', '--start', 'true',
                  '--quit-on-end', 'true'])
@@ -116,6 +146,11 @@ def simulate(traci, binary, net, route, tls, rules=None):
 
 
 def main(argv):
+    """Requires: argv is a sequence of CLI flags (supports '--all' and '--gui'); SUMO is installed.
+    Effects: compiles TSL examples, runs fixed-time vs TSL SUMO simulations, and prints summary table.
+    Returns: None.
+    Raises: SystemExit if SUMO tools are missing; TSLError if example TSL files fail to compile.
+    """
     traci, check_binary = load_sumo()
     binary = check_binary('sumo-gui' if '--gui' in argv else 'sumo')
     rules = compile_file(os.path.join(HERE, 'examples', 'rules.tsl'))['rules']

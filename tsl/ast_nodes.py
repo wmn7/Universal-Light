@@ -152,6 +152,13 @@ class Program:
 
 
 def ast_depth(node):
+    """Number of operator levels above the deepest leaf (a lone metric or number has depth 0).
+    Iterative on purpose: it must not itself overflow the stack.
+
+    Requires: node is a finite expression AST node (Number, Metric, Binary, or Not).
+    Effects: none.
+    Returns: non-negative int equal to the longest path of Binary/Not nodes from node to a leaf.
+    Raises: nothing."""
     deepest, stack = 0, [(node, 0)]
     while stack:
         current, depth = stack.pop()

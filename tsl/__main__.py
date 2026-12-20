@@ -15,6 +15,10 @@ DATA_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 
 
 def main(argv):
+    """Requires: argv is a list of CLI argument strings (excluding program name).
+    Effects: reads the specified TSL file (and JSON cases for 'run') and writes output to stdout.
+    Returns: exit status int (0 on success, 1 on TSL/IO/JSON error, 2 on invalid CLI usage).
+    Raises: nothing (catches TSLError, OSError, and ValueError)."""
     wanted = {'check': 2, 'show': 2, 'run': 3}
     if not argv or wanted.get(argv[0]) != len(argv):
         print(__doc__)

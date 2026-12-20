@@ -35,6 +35,10 @@ def _literal(recognizer, token_type):
 
 
 def friendly_message(recognizer, symbol, msg):
+    """Requires: recognizer is an ANTLR lexer/parser; symbol is the offending Token or None; msg is ANTLR's message str.
+    Effects: none.
+    Returns: human-readable error message matching the hand parser's wording where applicable.
+    Raises: nothing."""
     lexer_error = re.match(r"token recognition error at: '(.*)'", msg, re.S)
     if lexer_error:
         return f'unexpected character {lexer_error.group(1)[0]!r}'
@@ -82,11 +86,19 @@ class CollectingListener(ErrorListener):
         self.errors = []
 
     def syntaxError(self, recognizer, offendingSymbol, line, column, msg, e):
+        """Requires: line is a non-negative int; msg is a str from ANTLR.
+        Effects: appends a TSLError with a friendly message and line to self.errors.
+        Returns: None.
+        Raises: nothing."""
         self.errors.append(TSLError(friendly_message(recognizer, offendingSymbol, msg), line))
 
 
 class SyncStrategy(DefaultErrorStrategy):
     def recover(self, recognizer, e):
+        """Requires: recognizer is a TSLParser; e is an ANTLR RecognitionException.
+        Effects: consumes tokens up to and including the next ';' or '}' (or stops at EOF).
+        Returns: None.
+        Raises: nothing."""
         stream = recognizer.getInputStream()
         while stream.LA(1) not in (Token.EOF, TSLParser.SEMI, TSLParser.RBRACE):
             recognizer.consume()
@@ -117,6 +129,10 @@ class AstBuilder(TSLVisitor):
         return [self._string(t) for t in ctx.STRING()]
 
     def visitProgram(self, ctx):
+        """Requires: ctx is a TSLParser.ProgramContext with no syntax errors.
+        Effects: none (records semantic build errors on self.errors if any).
+        Returns: mutable Program holding parsed blocks, datasets, and rules in source order.
+        Raises: nothing."""
         program = Program()
         for child in ctx.getChildren():
             if isinstance(child, TerminalNode):
@@ -131,6 +147,10 @@ class AstBuilder(TSLVisitor):
         return program
 
     def visitScenario(self, ctx):
+        """Requires: ctx is a TSLParser.ScenarioContext.
+        Effects: appends any integer/range errors in statements to self.errors.
+        Returns: Block of kind 'scenario'.
+        Raises: nothing."""
         ids = ctx.ID()
         parent = ids[1].getText() if len(ids) > 1 else None
         statements = [self._scenario_statement(s) for s in ctx.scen_stmt()]
@@ -164,10 +184,18 @@ class AstBuilder(TSLVisitor):
         return [f'{i}.rou.xml' for i in range(first, last + 1)]
 
     def visitDataset(self, ctx):
+        """Requires: ctx is a TSLParser.DatasetContext.
+        Effects: none.
+        Returns: Dataset holding its name, scenario name list, and start line.
+        Raises: nothing."""
         ids = ctx.ID()
         return Dataset(ids[0].getText(), [t.getText() for t in ids[1:]], ctx.start.line)
 
     def visitTraining(self, ctx):
+        """Requires: ctx is a TSLParser.TrainingContext.
+        Effects: appends any non-integer errors in statements to self.errors.
+        Returns: Block of kind 'training'.
+        Raises: nothing."""
         ids = ctx.ID()
         parent = ids[1].getText() if len(ids) > 1 else None
         statements = [self._training_statement(s) for s in ctx.train_stmt()]
@@ -186,11 +214,19 @@ class AstBuilder(TSLVisitor):
         return Statement(keyword, value, ctx.start.line)
 
     def visitRule_decl(self, ctx):
+        """Requires: ctx is a TSLParser.Rule_declContext.
+        Effects: appends a TSLError to self.errors if priority is not a whole number.
+        Returns: Rule AST node.
+        Raises: AssertionError if Rule representation invariants fail."""
         priority = self._integer(ctx.NUMBER()) if ctx.NUMBER() is not None else 0
         actions = [self.visit(a) for a in ctx.action()]
         return Rule(ctx.ID().getText(), priority, self.visit(ctx.expr()), actions, ctx.start.line)
 
     def visitAction(self, ctx):
+        """Requires: ctx is a TSLParser.ActionContext.
+        Effects: appends a TSLError to self.errors if an extend argument is not a whole number.
+        Returns: Action AST node.
+        Raises: AssertionError if Action representation invariants fail."""
         name = ctx.start.text
         if name == 'extend':
             return Action('extend', self._integer(ctx.NUMBER()))
@@ -204,21 +240,45 @@ class AstBuilder(TSLVisitor):
     visitMulDiv = visitAddSub = visitCompare = _binary
 
     def visitAndExpr(self, ctx):
+        """Requires: ctx is a TSLParser.AndExprContext with two child expressions.
+        Effects: none.
+        Returns: Binary('and', left, right, line).
+        Raises: nothing."""
         return Binary('and', self.visit(ctx.expr(0)), self.visit(ctx.expr(1)), ctx.AND().symbol.line)
 
     def visitOrExpr(self, ctx):
+        """Requires: ctx is a TSLParser.OrExprContext with two child expressions.
+        Effects: none.
+        Returns: Binary('or', left, right, line).
+        Raises: nothing."""
         return Binary('or', self.visit(ctx.expr(0)), self.visit(ctx.expr(1)), ctx.OR().symbol.line)
 
     def visitNotExpr(self, ctx):
+        """Requires: ctx is a TSLParser.NotExprContext with one child expression.
+        Effects: none.
+        Returns: Not(operand, line).
+        Raises: nothing."""
         return Not(self.visit(ctx.expr()), ctx.start.line)
 
     def visitParens(self, ctx):
+        """Requires: ctx is a TSLParser.ParensContext.
+        Effects: none.
+        Returns: AST node of the inner expression.
+        Raises: nothing."""
         return self.visit(ctx.expr())
 
     def visitNumberLit(self, ctx):
+        """Requires: ctx is a TSLParser.NumberLitContext.
+        Effects: none.
+        Returns: Number(float_value).
+        Raises: nothing."""
         return Number(float(ctx.NUMBER().getText()))
 
     def visitMetricRef(self, ctx):
+        """Requires: ctx is a TSLParser.MetricRefContext.
+        Effects: none.
+        Returns: Metric(name, line).
+        Raises: nothing."""
         return Metric(ctx.ID().getText(), ctx.start.line)
 
 
@@ -238,6 +298,7 @@ def build_ast(source: str) -> Program:
     """Parse TSL source with the ANTLR parser.
 
     Requires: source is a str.
+    Effects: none.
     Returns: the Program (mutable, as the hand parser returns it).
     Raises: TSLErrors holding every syntax problem found, or every problem the builder found.
     """

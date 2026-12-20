@@ -26,6 +26,10 @@ class Token:
 
 
 def tokenize(source: str):
+    """Requires: source is a str.
+    Effects: none.
+    Returns: the list of Tokens in source order, comments and spaces dropped, ending with one EOF token.
+    Raises: TSLError (with the line) on a character that belongs to no token."""
     tokens, line = [], 1
     for match in MASTER.finditer(source):
         kind, text = match.lastgroup, match.group()

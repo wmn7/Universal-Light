@@ -33,6 +33,11 @@ if args.policy == 'tsl':
 
 def init_env_config(config_name, config_data, net, route):
     """Initialize environment configuration for given parameters.
+
+    Requires: config_name is a non-empty str; config_data has 'tls_id' and 'sumocfg'; net and route are filenames.
+    Effects: none.
+    Returns: single-entry env_dict mapping config_name to its single-net, single-route config dict.
+    Raises: KeyError if config_data lacks 'tls_id' or 'sumocfg'.
     """
     return {
         config_name: {
@@ -45,7 +50,12 @@ def init_env_config(config_name, config_data, net, route):
 
 # Function to run the simulation
 def run_simulation(env_config, config_name):
-    """Run the simulation and return the total waiting time."""
+    """Run the simulation and return the total waiting time.
+
+    Requires: env_config maps config_name to a valid SUMO scenario dict and SUMO/TSHub is configured.
+    Effects: runs a 3600-second fixed-time SUMO simulation (action 0 each step), writes logs, and closes env.
+    Returns: (total_reward, total_waiting_time) accumulated across the episode.
+    Raises: Exception if SUMO or environment initialization/stepping fails."""
     tsc_env_generate = make_env(
         root_folder=path_convert(f"./sumo_datasets/"),
         init_config=env_config[config_name],

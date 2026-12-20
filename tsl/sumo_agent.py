@@ -27,7 +27,15 @@ YELLOW = 3
 
 
 def choose(mode, rules, values, ask_model):
-    """Return (action, who decided). mode: 'ai', 'rules', 'both' or 'fixed'."""
+    """Return (action, who decided). mode: 'ai', 'rules', 'both' or 'fixed'.
+
+    Requires: mode is one of 'ai', 'rules', 'both', 'fixed'; values is a mapping holding the
+              nine metrics (plain dict or read-only mapping) unless mode is 'ai' or 'fixed';
+              ask_model is a zero-arg callable returning KEEP or CHANGE when called.
+    Effects: none, except ask_model() is called only when the model decides.
+    Returns: (KEEP or CHANGE, 'model' | 'rules' | 'fixed').
+    Raises: TSLError from decide() if rules/values are invalid when mode is 'rules' or 'both'.
+    """
     if mode == 'ai':
         return ask_model(), 'model'
     if mode == 'fixed':
@@ -41,11 +49,26 @@ def choose(mode, rules, values, ask_model):
 
 
 def plain_metrics(values):
+    """Copy of values with numpy scalars turned into plain Python numbers and bools.
+
+    Requires: values is a mapping of metric name to metric value.
+    Effects: none (values is not modified).
+    Returns: fresh dict with np.generic values unwrapped via .item(); other values preserved as-is.
+    Raises: nothing.
+    """
     return {name: value.item() if isinstance(value, np.generic) else value
             for name, value in values.items()}
 
 
 def to_event(step, junction_id, outcome, action, source):
+    """The runtime Event for what was actually done at one decision.
+
+    Requires: step is an int >= 0; junction_id is a non-empty str; outcome is decide()'s result
+              or None when rules were not asked; action is KEEP or CHANGE; source is 'rules', 'model', or 'fixed'.
+    Effects: none.
+    Returns: an Event capturing winner, actions, and source.
+    Raises: ValueError if Event invariants fail; ImportError if runtime.event_log is unavailable.
+    """
     from runtime.event_log import Event
     if source == 'rules':
         return Event(step, junction_id, outcome['winner'], outcome['actions'], 'rules')
@@ -54,6 +77,15 @@ def to_event(step, junction_id, outcome, action, source):
 
 
 def run(mode, name, scenario, net, route, rules, model):
+    """Run one 3600s SUMO episode for a single net/route in the given control mode.
+
+    Requires: mode in ('fixed', 'ai', 'rules', 'both'); name is the dataset folder name;
+              scenario has 'tls_id' and 'sumocfg'; model is a loaded PPO model unless mode is 'fixed' or 'rules';
+              SUMO and TSHub are available.
+    Effects: prints progress to stderr, runs and closes a SUMO simulation.
+    Returns: (mean_waiting_time_seconds, who_counter, fired_rules_counter).
+    Raises: TSLError if rule evaluation fails; Exception if SUMO or model execution fails.
+    """
     print(f'  running {mode:5} on {name}/{net}/{route} ...', file=sys.stderr, flush=True)
     from sumo_env.base_wrapper import base_wrapper
     from sumo_env.tsc_env import TSCEnvironment
@@ -95,7 +127,14 @@ def run(mode, name, scenario, net, route, rules, model):
 
 
 def format_report(rows, fired, all_rules):
-    """Build the readable report text. rows: list of dicts, fired: {mode: Counter}."""
+    """Build the readable report text. rows: list of dicts, fired: {mode: Counter}.
+
+    Requires: rows is a non-empty list of per-route metric dicts with keys network, route, fixed, ai, rules, both, share;
+              fired maps 'rules' and 'both' to rule-count mappings; all_rules lists rule names.
+    Effects: none.
+    Returns: formatted multi-line comparison report string.
+    Raises: KeyError or ZeroDivisionError if rows is empty or missing required keys.
+    """
     out = ['TSL RESULTS: fixed time vs AI vs rules vs AI + rules', '=' * 40,
            'Number = average waiting time in seconds per vehicle. LOWER IS BETTER.',
            '  Fixed time = the light changes at every decision (the eval_baseline.py baseline)',
@@ -133,6 +172,13 @@ def format_report(rows, fired, all_rules):
 
 
 def main(argv):
+    """Compile TSL files, run all modes across test routes, and save comparison outputs.
+
+    Requires: argv is a sequence of CLI flags (supports '--all'); SUMO, TSHub, torch, SB3, and saved model exist.
+    Effects: runs SUMO simulations, prints report to stdout, writes results/results_summary.txt and results/results.csv.
+    Returns: None.
+    Raises: SystemExit on TSLError during compilation; Exception if model/SUMO execution fails.
+    """
     from loguru import logger
     from stable_baselines3 import PPO
     logger.remove()      # tshub logs every simulated second; eval_model.py silences it the same way

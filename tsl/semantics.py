@@ -21,18 +21,34 @@ class TypeChecker(NodeVisitor):
     """Returns 'number' or 'boolean' for an expression, or raises TSLError."""
 
     def visit_Number(self, node):
+        """Requires: node is a Number.
+        Effects: none.
+        Returns: 'number'.
+        Raises: nothing."""
         return 'number'
 
     def visit_Metric(self, node):
+        """Requires: node is a Metric.
+        Effects: none.
+        Returns: 'number' or 'boolean' according to METRICS[node.name].
+        Raises: TSLError if node.name is not in METRICS."""
         if node.name not in METRICS:
             raise TSLError(f'unknown metric {node.name!r}. Allowed: {", ".join(METRICS)}', node.line)
         return METRICS[node.name]
 
     def visit_Not(self, node):
+        """Requires: node is a Not.
+        Effects: none.
+        Returns: 'boolean' when node.operand type-checks as 'boolean'.
+        Raises: TSLError if node.operand is invalid or not 'boolean'."""
         self._expect(node.operand, 'boolean', 'not', node.line)
         return 'boolean'
 
     def visit_Binary(self, node):
+        """Requires: node is a Binary with op in ('and', 'or', '+', '-', '*', '/', '<', '>', '<=', '>=', '==', '!=').
+        Effects: none.
+        Returns: 'number' for arithmetic operators, 'boolean' for comparison and logical operators.
+        Raises: TSLError if either operand fails type checking or has the wrong type."""
         operand = 'boolean' if node.op in ('and', 'or') else 'number'
         self._expect(node.left, operand, node.op, node.line)
         self._expect(node.right, operand, node.op, node.line)

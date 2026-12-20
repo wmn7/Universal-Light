@@ -26,15 +26,31 @@ class Evaluator(NodeVisitor):
         self.values = values
 
     def visit_Number(self, node):
+        """Requires: node is a Number.
+        Effects: none.
+        Returns: float value stored in node.
+        Raises: nothing."""
         return node.value
 
     def visit_Metric(self, node):
+        """Requires: node is a Metric whose name exists in self.values.
+        Effects: none.
+        Returns: the numeric or boolean reading for node.name from self.values.
+        Raises: KeyError if node.name is missing from self.values."""
         return self.values[node.name]
 
     def visit_Not(self, node):
+        """Requires: node is a Not whose operand evaluates to a boolean.
+        Effects: none.
+        Returns: logical negation of evaluating node.operand.
+        Raises: TSLError if evaluating node.operand fails."""
         return not self.visit(node.operand)
 
     def visit_Binary(self, node):
+        """Requires: node is a Binary with a supported operator in OPERATORS or 'and'/'or'.
+        Effects: none (short-circuits 'and'/'or' right operand when decided by left).
+        Returns: float for arithmetic ops, bool for comparison and logical ops.
+        Raises: TSLError on division by zero or error in a child expression."""
         if node.op == 'and':
             return self.visit(node.left) and self.visit(node.right)
         if node.op == 'or':
