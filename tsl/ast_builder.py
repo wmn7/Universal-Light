@@ -300,7 +300,8 @@ def build_ast(source: str) -> Program:
     Requires: source is a str.
     Effects: none.
     Returns: the Program (mutable, as the hand parser returns it).
-    Raises: TSLErrors holding every syntax problem found, or every problem the builder found.
+    Raises: TSLErrors holding every syntax problem found, or every problem the builder found;
+        TSLError if the nesting is deeper than MAX_DEPTH.
     """
     listener = CollectingListener()
     lexer = TSLLexer(InputStream(source))

@@ -107,7 +107,7 @@ class Parser:
         """Requires: nothing beyond a constructed Parser (the source was tokenized in __init__).
         Effects: moves self.pos to the EOF token.
         Returns: a mutable Program holding every block, dataset and rule in source order.
-        Raises: TSLError at the first syntax problem."""
+        Raises: TSLError at the first syntax problem, or if a condition is nested more than MAX_DEPTH levels."""
         program = Program()
         while self.current.kind != 'EOF':
             keyword = self.take('NAME')
@@ -309,5 +309,5 @@ def parse(source: str) -> Program:
     """Requires: source is a str.
     Effects: none.
     Returns: a mutable Program, built by the hand-written recursive-descent parser.
-    Raises: TSLError at the first lexical or syntax problem."""
+    Raises: TSLError at the first lexical or syntax problem, or if a condition is nested more than MAX_DEPTH levels."""
     return Parser(source).parse()
